@@ -25,8 +25,8 @@ public final class AVPlayerEventLogger: NSObject {
         case seeking(CMTime)
         case seeked(CMTime)
         case bitrateChanged(bitrate: Double, videoBitrate: Double, audioBitrate: Double)
-        case errorOccurred(String)
-        case warning(String)
+        case errorOccurred(PlaybackIssue)
+        case warning(PlaybackIssue)
         case report([String: Any]?)
 
         var description: String {
@@ -57,10 +57,10 @@ public final class AVPlayerEventLogger: NSObject {
                 return "Seek completed at: \(time.seconds) sec"
             case .bitrateChanged(let bitrate, let videoBitrate, let audioBitrate):
                 return "Bitrate Changed: \(bitrate) bps, video: \(videoBitrate) bps, audio: \(audioBitrate) bps (sent as Kbps)"
-            case .errorOccurred(let errorMsg):
-                return "Error: \(errorMsg)"
-            case .warning(let warningMsg):
-                return "Warning: \(warningMsg)"
+            case .errorOccurred(let issue):
+                return "Error: \(issue.code) \(issue.message ?? "")"
+            case .warning(let issue):
+                return "Warning: \(issue.code) \(issue.message ?? "")"
             case .report(let payload):
                 return "Report: \(payload)"
             }
@@ -434,12 +434,7 @@ public final class AVPlayerEventLogger: NSObject {
                     sendAnalytics(for: .metadata)
                 }
             case .failed:
-                // A failed item is fatal: send the error, then end the session (EPAS: the
-                // `stopped` after an `error` SHOULD carry reason "error").
-                let errorMsg = player.currentItem?.error?.localizedDescription ?? "Unknown error"
-                sendAnalytics(for: .errorOccurred(errorMsg))
-                self.stopHeartbeatTimer()
-                sendAnalytics(for: .stopped(.error))
+                self.endSession(withFatal: player.currentItem?.error)
             default:
                 break
             }
@@ -541,6 +536,13 @@ public final class AVPlayerEventLogger: NSObject {
         ) { [weak self] _ in
             self?.processErrorLog()
         }
+
+        // Playback that started but can't go on. The item's status can stay `readyToPlay`.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(playbackFailedToEnd(_:)),
+            name: AVPlayerItem.failedToPlayToEndTimeNotification,
+            object: player.currentItem)
 
         // Observe time jumps.
         NotificationCenter.default.addObserver(
@@ -667,20 +669,18 @@ public final class AVPlayerEventLogger: NSObject {
                 duration: totalDuration,
                 payload: payload)
 
-        case .errorOccurred(let errorMsg):
+        case .errorOccurred(let issue):
             analytics.sendErrorEvent(
                 playhead: currentPlayhead,
                 duration: totalDuration,
-                category: "AVPlayerError",
-                code: nil,
-                message: errorMsg)
+                issue: issue)
 
-        case .warning(let warningMsg):
-            let payload: [String: Any] = ["warning": warningMsg]
+        case .warning(let issue):
             analytics.sendWarningEvent(
                 playhead: currentPlayhead,
                 duration: totalDuration,
-                payload: payload)
+                issue: issue)
+
         case .report(let payload):
             let sendPayload = payload
             analytics.sendReportEvent(
@@ -722,12 +722,26 @@ public final class AVPlayerEventLogger: NSObject {
         sendAnalytics(for: .bitrateChanged(bitrate: lastEvent.indicatedBitrate, videoBitrate: avgVideoBitrate, audioBitrate: avgAudioBitrate))
     }
 
+    /// An error log entry is not fatal: AVPlayer logs it and tries to play on (#74).
     private func processErrorLog() {
-        guard let errorLog = player.currentItem?.errorLog(),
-            let lastError = errorLog.events.last
-        else { return }
-        let errorMsg = lastError.errorComment ?? "Unknown error"
-        sendAnalytics(for: .errorOccurred(errorMsg))
+        guard let entry = player.currentItem?.errorLog()?.events.last else { return }
+        sendAnalytics(for: .warning(.errorLogEntry(
+            domain: entry.errorDomain,
+            statusCode: entry.errorStatusCode,
+            comment: entry.errorComment)))
+    }
+
+    @objc private func playbackFailedToEnd(_ notification: Notification) {
+        let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+        endSession(withFatal: error ?? player.currentItem?.error)
+    }
+
+    /// Sends the fatal error, then ends the session (EPAS: the `stopped` after an `error` SHOULD
+    /// carry reason "error"). A second call does nothing: no event follows `stopped`.
+    private func endSession(withFatal error: Error?) {
+        stopHeartbeatTimer()
+        sendAnalytics(for: .errorOccurred(.fatal(error)))
+        sendAnalytics(for: .stopped(.error))
     }
 
     /// Seek operation that logs before and after the seek.
