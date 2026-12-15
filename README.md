@@ -108,6 +108,12 @@ When the eventsink answers `init` with an `epasVersion` of 0.8.0 or later, the S
 
 With an older eventsink (or one that does not report `epasVersion`), `heartbeat` and `stopped` are sent exactly as before: no heartbeat payload, and `reason` only on `stopped`.
 
+### Errors and warnings
+- `error` is fatal: the player item failed, or playback could not continue to the end. The SDK then sends `stopped` with reason `error` and the session is over. `category` is `AVPlayerError` and `code` is the error's `domain:code`, e.g. `NSURLErrorDomain:-1100`.
+- `warning` is an entry in the player item's error log, e.g. a missing segment or a failed variant that AVPlayer works around. The session goes on. `category` is `AVPlayerItemErrorLog` and `code` is `domain:status`, e.g. `CoreMediaErrorDomain:-12938`.
+
+A fatal failure is often logged first, so a `warning` can come just before the `error`. `code` is `unknown` when AVFoundation gives no domain or code.
+
 ### Demo project
 There is a demo-project included in the repository. You can run it by opening the `EPAS_Demo.xcodeproj` file in Xcode. The demo project is a simple SwiftUI app that uses the SDK to send events to the Eyevinn Player Analytics Eventsink.
 

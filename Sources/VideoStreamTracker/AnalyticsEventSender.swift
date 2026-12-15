@@ -311,31 +311,20 @@ internal final class AnalyticsEventSender {
                   payload: payload)
     }
 
-    func sendErrorEvent(playhead: Int64,
-                        duration: Int64,
-                        category: String?,
-                        code: String?,
-                        message: String?) {
-        let payload: [String: Any] = [
-            "category": category as Any,
-            "code": code as Any,
-            "message": message as Any
-        ]
+    func sendErrorEvent(playhead: Int64, duration: Int64, issue: PlaybackIssue) {
         sendEvent(eventType: .error,
                   timestamp: currentTimestamp,
                   playhead: playhead,
                   duration: duration,
-                  payload: payload)
+                  payload: issue.payload)
     }
 
-    func sendWarningEvent(playhead: Int64,
-                          duration: Int64,
-                          payload: [String: Any]? = nil) {
+    func sendWarningEvent(playhead: Int64, duration: Int64, issue: PlaybackIssue) {
         sendEvent(eventType: .warning,
                   timestamp: currentTimestamp,
-                    playhead: playhead,
-                    duration: duration,
-                    payload: payload)
+                  playhead: playhead,
+                  duration: duration,
+                  payload: issue.payload)
     }
 
     func sendReportEvent(playhead: Int64,
