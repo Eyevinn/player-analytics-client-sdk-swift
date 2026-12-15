@@ -215,11 +215,21 @@ internal final class AnalyticsEventSender {
                   payload: payload)
     }
 
-    func sendHeartbeatEvent(playhead: Int64, duration: Int64) {
+    /// - Parameters:
+    ///   - droppedFrames: the session's dropped video frames so far; omitted when nil.
+    ///   - liveLatencyMs: live content only, behind the live edge in ms; omitted when nil.
+    ///   With neither, the heartbeat has no payload, as before #72. The eventsink logger drops
+    ///   both for an eventsink below EPAS 0.8.0.
+    func sendHeartbeatEvent(playhead: Int64, duration: Int64,
+                            droppedFrames: Int? = nil, liveLatencyMs: Int64? = nil) {
+        var payload: [String: Any] = [:]
+        if let droppedFrames { payload["droppedFrames"] = droppedFrames }
+        if let liveLatencyMs { payload["liveLatencyMs"] = liveLatencyMs }
         sendEvent(eventType: .heartbeat,
                   timestamp: currentTimestamp,
                   playhead: playhead,
-                  duration: duration)
+                  duration: duration,
+                  payload: payload.isEmpty ? nil : payload)
     }
 
     func sendLoadingEvent() {
@@ -288,9 +298,12 @@ internal final class AnalyticsEventSender {
     }
 
 
-    func sendStoppedEvent(playhead: Int64, duration: Int64, reason: StopReason) {
+    func sendStoppedEvent(playhead: Int64, duration: Int64, reason: StopReason,
+                          droppedFrames: Int? = nil) {
         // EPAS requires a string reason; a JSON null is rejected by the eventsink (#40).
-        let payload: [String: Any] = ["reason": reason.rawValue]
+        var payload: [String: Any] = ["reason": reason.rawValue]
+        // EPAS 0.8.0 (#72): the session's dropped frames. No latency on stopped.
+        if let droppedFrames { payload["droppedFrames"] = droppedFrames }
         sendEvent(eventType: .stopped,
                   timestamp: currentTimestamp,
                   playhead: playhead,

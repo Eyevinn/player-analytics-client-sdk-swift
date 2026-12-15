@@ -11,10 +11,13 @@ internal enum SDKInfo {
     /// The name EPAS uses for this SDK (`web`, `swift`, `android`).
     static let name = "swift"
     /// This SDK's version. Keep it equal to the release tag when cutting a release.
-    static let version = "0.2.0"
+    static let version = "0.3.0"
     /// The first EPAS version whose eventsink accepts the `sdk` field. Older eventsinks
     /// reject an event carrying `sdk` with HTTP 400 (EPAS "Units and normalisation").
     static let minimumEpasVersionForSdk = "0.7.0"
+    /// The first EPAS version whose eventsink accepts `droppedFrames`, `totalFrames` and
+    /// `liveLatencyMs` on `heartbeat`/`stopped` (#72). Older eventsinks get the events as before.
+    static let minimumEpasVersionForQoS = "0.8.0"
 
     /// True when `version` is a valid "x.y.z" (any suffix ignored) that is at least
     /// `minimum`, compared numerically ("0.10.0" > "0.7.0"). Anything else (missing,

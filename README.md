@@ -98,6 +98,16 @@ Every `metadata` event carries:
 - `platform`: `iOS`, `iPadOS` or `tvOS`.
 - `timeZone`: the device's IANA time zone (e.g. `Europe/Stockholm`), from which hosted Open Analytics derives the country. Send another with `logger.setTimeZone("...")`.
 
+### Dropped frames and live latency (EPAS 0.8.0)
+When the eventsink answers `init` with an `epasVersion` of 0.8.0 or later, the SDK adds quality fields:
+- `heartbeat.payload.droppedFrames`: the session's dropped video frames so far, from the player item's access log (`numberOfDroppedVideoFrames`, unknown values skipped). It never decreases within a session, also when the player moves to another item. Omitted when AVFoundation reports no known count.
+- `heartbeat.payload.liveLatencyMs`: live content only. How far behind the live edge's wall clock the viewer is: now minus the item's `currentDate()`, in milliseconds. This needs `EXT-X-PROGRAM-DATE-TIME` in the HLS playlist; without it the field is omitted. Never sent for VOD.
+- `stopped.payload.droppedFrames`: the session total, next to `reason`.
+
+`totalFrames` is not available from AVFoundation and is never sent, so iOS/tvOS views count towards "views with dropped frames" but not towards a dropped-frame percentage.
+
+With an older eventsink (or one that does not report `epasVersion`), `heartbeat` and `stopped` are sent exactly as before: no heartbeat payload, and `reason` only on `stopped`.
+
 ### Demo project
 There is a demo-project included in the repository. You can run it by opening the `EPAS_Demo.xcodeproj` file in Xcode. The demo project is a simple SwiftUI app that uses the SDK to send events to the Eyevinn Player Analytics Eventsink.
 

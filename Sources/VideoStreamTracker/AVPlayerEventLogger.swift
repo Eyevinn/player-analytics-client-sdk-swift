@@ -107,6 +107,8 @@ public final class AVPlayerEventLogger: NSObject {
     private var adPauseSent = false
 
     private var heartbeatTimer: Timer?
+    /// The session's dropped-frame total across items (#72).
+    private var droppedFramesTotal = DroppedFramesTotal()
     private let heartbeatInterval: TimeInterval = 30.0
 
     // Set once a `stopped` event has been sent, so a session never sends two.
@@ -209,6 +211,21 @@ public final class AVPlayerEventLogger: NSObject {
         guard CMTIME_IS_NUMERIC(cmDuration) else { return true }
         // A numeric CMTime can still surface NaN/infinite seconds; treat those as live too.
         return !cmDuration.seconds.isFinite
+    }
+
+    /// The session's dropped video frames so far, from the current item's access log (#72).
+    /// nil when there is no item, no access log, or AVFoundation reports every count as unknown.
+    private var currentDroppedFrames: Int? {
+        guard let item = player.currentItem else { return nil }
+        let values = item.accessLog()?.events.map { $0.numberOfDroppedVideoFrames } ?? []
+        return droppedFramesTotal.update(item: ObjectIdentifier(item),
+                                         itemFrames: QoSMetrics.droppedFrames(fromAccessLogValues: values))
+    }
+
+    /// Live content only: how far behind the live edge's wall clock the viewer is (#72).
+    private var currentLiveLatencyMs: Int64? {
+        QoSMetrics.liveLatencyMilliseconds(isLive: isLiveContent, now: Date(),
+                                           programDate: player.currentItem?.currentDate())
     }
 
     private var currentTimestamp: Int64 {
@@ -594,7 +611,8 @@ public final class AVPlayerEventLogger: NSObject {
             analytics.sendStoppedEvent(
                 playhead: currentPlayhead,
                 duration: totalDuration,
-                reason: reason)
+                reason: reason,
+                droppedFrames: currentDroppedFrames)
 
         case .buffering:
             analytics.sendBufferingEvent(
@@ -620,7 +638,9 @@ public final class AVPlayerEventLogger: NSObject {
         case .heartbeat:
             analytics.sendHeartbeatEvent(
                 playhead: currentPlayhead,
-                duration: totalDuration)
+                duration: totalDuration,
+                droppedFrames: currentDroppedFrames,
+                liveLatencyMs: currentLiveLatencyMs)
 
         case .seeking(let time):
             let seekPlayhead = Int64(time.seconds * 1000)
