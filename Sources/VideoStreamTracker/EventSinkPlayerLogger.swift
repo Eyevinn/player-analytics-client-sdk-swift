@@ -59,7 +59,7 @@ public final class EventSinkPlayerLogger: EventLogging {
         // `[String: Any]` is not Sendable; the payload is only read on the send queue.
         nonisolated(unsafe) let payload = payload
         sendQueue.async {
-            var body = payload
+            var body = gate.sendsQoS ? payload : QoSMetrics.strippingQoS(payload)
             if gate.sendsSdk {
                 body["sdk"] = ["name": SDKInfo.name, "version": SDKInfo.version]
             }
@@ -120,23 +120,32 @@ public final class EventSinkPlayerLogger: EventLogging {
     }
 }
 
-/// Holds the `sdk` decision; written from the `init` response, read on the send queue.
+/// Holds the `sdk` and QoS decisions; written from the `init` response, read on the send queue.
 final class SDKGate: @unchecked Sendable {
     private let lock = NSLock()
     private var _sendsSdk = false
+    private var _sendsQoS = false
 
     var sendsSdk: Bool {
         lock.lock(); defer { lock.unlock() }
         return _sendsSdk
     }
 
-    /// Turns `sdk` on only when the eventsink answered `init` with HTTP 2xx and an
-    /// `epasVersion` of at least `SDKInfo.minimumEpasVersionForSdk`; otherwise leaves it off.
+    /// Whether `heartbeat`/`stopped` may carry the EPAS 0.8.0 QoS fields (#72).
+    var sendsQoS: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return _sendsQoS
+    }
+
+    /// Turns `sdk` (and the QoS fields) on only when the eventsink answered `init` with HTTP 2xx
+    /// and an `epasVersion` of at least `SDKInfo.minimumEpasVersionForSdk`
+    /// (`minimumEpasVersionForQoS`); otherwise leaves them off.
     func update(fromInitResponse data: Data?, response: URLResponse?) {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
               let data,
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         let on = SDKInfo.isVersion(json["epasVersion"], atLeast: SDKInfo.minimumEpasVersionForSdk)
-        lock.lock(); _sendsSdk = on; lock.unlock()
+        let qos = SDKInfo.isVersion(json["epasVersion"], atLeast: SDKInfo.minimumEpasVersionForQoS)
+        lock.lock(); _sendsSdk = on; _sendsQoS = qos; lock.unlock()
     }
 }
