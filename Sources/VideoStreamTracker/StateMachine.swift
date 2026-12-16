@@ -16,8 +16,8 @@ import Foundation
 ///   `buffered`, `seeking`, `seeked`) are sent only when they are a valid next step from the
 ///   current state, and then move the machine to that state. Anything else (a duplicate, or
 ///   an event out of order) is dropped and the state stays as it is.
-/// - **Other events** (`heartbeat`, `metadata`, `bitrate_changed`, `warning`, `report`) are
-///   sent in every state, except after `stopped`, and never change the state.
+/// - **Other events** (`heartbeat`, `metadata`, `bitrate_changed`, `audio_track_changed`,
+///   `text_track_changed`, `warning`, `report`) are sent in every state, except after `stopped`, and never change the state.
 ///
 /// `error` and `stopped` are always sent (until the session has stopped). `error` is fatal:
 /// after it only `stopped` and `report` are sent.
@@ -49,7 +49,7 @@ internal final class StateMachine {
         }
 
         switch nextEvent {
-        case .heartbeat, .metadata, .bitrateChanged, .warning, .report:
+        case .heartbeat, .metadata, .bitrateChanged, .audioTrackChanged, .textTrackChanged, .warning, .report:
             return currentState != .error || nextEvent == .report
         case .stopped:
             currentState = .stopped

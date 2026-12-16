@@ -18,6 +18,9 @@ internal enum SDKInfo {
     /// The first EPAS version whose eventsink accepts `droppedFrames`, `totalFrames` and
     /// `liveLatencyMs` on `heartbeat`/`stopped` (#72). Older eventsinks get the events as before.
     static let minimumEpasVersionForQoS = "0.8.0"
+    /// The first EPAS version whose eventsink accepts `audio_track_changed` and
+    /// `text_track_changed` (#76). Older eventsinks never get them.
+    static let minimumEpasVersionForTracks = "0.9.0"
 
     /// True when `version` is a valid "x.y.z" (any suffix ignored) that is at least
     /// `minimum`, compared numerically ("0.10.0" > "0.7.0"). Anything else (missing,
