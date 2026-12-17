@@ -26,6 +26,11 @@ internal enum SinkerEvent: CustomStringConvertible {
     case paused
     case metadata
     case report
+    case audioTrackChanged
+    case textTrackChanged
+
+    /// Event names that only an EPAS 0.9.0+ eventsink accepts (#76).
+    static let trackEventNames: Set<String> = [audioTrackChanged.description, textTrackChanged.description]
 
     var description: String {
         switch self {
@@ -61,6 +66,10 @@ internal enum SinkerEvent: CustomStringConvertible {
             return "metadata"
         case .report:
             return "report"
+        case .audioTrackChanged:
+            return "audio_track_changed"
+        case .textTrackChanged:
+            return "text_track_changed"
         }
     }
 }
@@ -297,6 +306,14 @@ internal final class AnalyticsEventSender {
                   payload: payload)
     }
 
+    /// The eventsink logger drops both events for an eventsink below EPAS 0.9.0.
+    func sendTrackChangedEvent(playhead: Int64, duration: Int64, selection: TrackSelection) {
+        sendEvent(eventType: selection.kind == .audio ? .audioTrackChanged : .textTrackChanged,
+                  timestamp: currentTimestamp,
+                  playhead: playhead,
+                  duration: duration,
+                  payload: selection.payload)
+    }
 
     func sendStoppedEvent(playhead: Int64, duration: Int64, reason: StopReason,
                           droppedFrames: Int? = nil) {

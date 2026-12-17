@@ -58,7 +58,9 @@ public final class EventSinkPlayerLogger: EventLogging {
         let isInit = payload["event"] as? String == "init"
         // `[String: Any]` is not Sendable; the payload is only read on the send queue.
         nonisolated(unsafe) let payload = payload
+        let isTrackEvent = SinkerEvent.trackEventNames.contains(payload["event"] as? String ?? "")
         sendQueue.async {
+            if isTrackEvent && !gate.sendsTracks { return }
             var body = gate.sendsQoS ? payload : QoSMetrics.strippingQoS(payload)
             if gate.sendsSdk {
                 body["sdk"] = ["name": SDKInfo.name, "version": SDKInfo.version]
@@ -120,11 +122,12 @@ public final class EventSinkPlayerLogger: EventLogging {
     }
 }
 
-/// Holds the `sdk` and QoS decisions; written from the `init` response, read on the send queue.
+/// Holds the `sdk`, QoS and track event decisions; written from the `init` response, read on the send queue.
 final class SDKGate: @unchecked Sendable {
     private let lock = NSLock()
     private var _sendsSdk = false
     private var _sendsQoS = false
+    private var _sendsTracks = false
 
     var sendsSdk: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -137,15 +140,22 @@ final class SDKGate: @unchecked Sendable {
         return _sendsQoS
     }
 
-    /// Turns `sdk` (and the QoS fields) on only when the eventsink answered `init` with HTTP 2xx
+    /// Whether the EPAS 0.9.0 track events may be sent (#76).
+    var sendsTracks: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return _sendsTracks
+    }
+
+    /// Turns `sdk` (and the QoS fields and track events) on only when the eventsink answered `init` with HTTP 2xx
     /// and an `epasVersion` of at least `SDKInfo.minimumEpasVersionForSdk`
-    /// (`minimumEpasVersionForQoS`); otherwise leaves them off.
+    /// (`minimumEpasVersionForQoS`, `minimumEpasVersionForTracks`); otherwise leaves them off.
     func update(fromInitResponse data: Data?, response: URLResponse?) {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
               let data,
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         let on = SDKInfo.isVersion(json["epasVersion"], atLeast: SDKInfo.minimumEpasVersionForSdk)
         let qos = SDKInfo.isVersion(json["epasVersion"], atLeast: SDKInfo.minimumEpasVersionForQoS)
-        lock.lock(); _sendsSdk = on; _sendsQoS = qos; lock.unlock()
+        let tracks = SDKInfo.isVersion(json["epasVersion"], atLeast: SDKInfo.minimumEpasVersionForTracks)
+        lock.lock(); _sendsSdk = on; _sendsQoS = qos; _sendsTracks = tracks; lock.unlock()
     }
 }

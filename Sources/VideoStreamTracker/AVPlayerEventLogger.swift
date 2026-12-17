@@ -27,6 +27,7 @@ public final class AVPlayerEventLogger: NSObject {
         case bitrateChanged(bitrate: Double, videoBitrate: Double, audioBitrate: Double)
         case errorOccurred(PlaybackIssue)
         case warning(PlaybackIssue)
+        case trackChanged(TrackSelection)
         case report([String: Any]?)
 
         var description: String {
@@ -61,6 +62,8 @@ public final class AVPlayerEventLogger: NSObject {
                 return "Error: \(issue.code) \(issue.message ?? "")"
             case .warning(let issue):
                 return "Warning: \(issue.code) \(issue.message ?? "")"
+            case .trackChanged(let selection):
+                return "Track changed: \(selection.kind) \(selection.payload)"
             case .report(let payload):
                 return "Report: \(payload)"
             }
@@ -109,6 +112,8 @@ public final class AVPlayerEventLogger: NSObject {
     private var heartbeatTimer: Timer?
     /// The session's dropped-frame total across items (#72).
     private var droppedFramesTotal = DroppedFramesTotal()
+    /// The last audio and subtitle selections, so only changes are sent (#76).
+    private var trackSelections = TrackSelectionHistory()
     private let heartbeatInterval: TimeInterval = 30.0
 
     // Set once a `stopped` event has been sent, so a session never sends two.
@@ -345,6 +350,7 @@ public final class AVPlayerEventLogger: NSObject {
             default:
                 self.adPauseSent = false
             }
+            self.reportTrackSelections()
         }
     }
 
@@ -433,6 +439,7 @@ public final class AVPlayerEventLogger: NSObject {
                     self.hasSentItemMetadata = true
                     sendAnalytics(for: .metadata)
                 }
+                self.reportTrackSelections()
             case .failed:
                 self.endSession(withFatal: player.currentItem?.error)
             default:
@@ -543,6 +550,14 @@ public final class AVPlayerEventLogger: NSObject {
             selector: #selector(playbackFailedToEnd(_:)),
             name: AVPlayerItem.failedToPlayToEndTimeNotification,
             object: player.currentItem)
+
+        // The audio or subtitle selection changed. Observed for every item, so it also works
+        // after the player moves to another one.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(mediaSelectionDidChange(_:)),
+            name: AVPlayerItem.mediaSelectionDidChangeNotification,
+            object: nil)
 
         // Observe time jumps.
         NotificationCenter.default.addObserver(
@@ -681,6 +696,12 @@ public final class AVPlayerEventLogger: NSObject {
                 duration: totalDuration,
                 issue: issue)
 
+        case .trackChanged(let selection):
+            analytics.sendTrackChangedEvent(
+                playhead: currentPlayhead,
+                duration: totalDuration,
+                selection: selection)
+
         case .report(let payload):
             let sendPayload = payload
             analytics.sendReportEvent(
@@ -702,6 +723,39 @@ public final class AVPlayerEventLogger: NSObject {
         guard let item = notification.object as? AVPlayerItem, !isInAdBreak else { return }
         let currentTime = item.currentTime()
         sendAnalytics(for: .seeked(currentTime))
+    }
+
+    @objc private func mediaSelectionDidChange(_ notification: Notification) {
+        guard let item = notification.object as? AVPlayerItem, item === player.currentItem else { return }
+        reportTrackSelections()
+    }
+
+    /// Sends the current audio and subtitle selection, if it is not the last one sent (#76).
+    /// The groups are loaded first: reading them before that would block the caller.
+    private func reportTrackSelections() {
+        guard let item = player.currentItem else { return }
+        let key = "availableMediaCharacteristicsWithMediaSelectionOptions"
+        item.asset.loadValuesAsynchronously(forKeys: [key]) { [weak self, weak item] in
+            DispatchQueue.main.async {
+                // An ad break is not the viewer choosing a track; the selection is read again after it.
+                guard let self, let item, item === self.player.currentItem, !self.isInAdBreak,
+                      item.asset.statusOfValue(forKey: key, error: nil) == .loaded else { return }
+                // Without an audible group the stream has one audio track and no information
+                // about it, so there is nothing to report. Without a legible group there are
+                // no subtitles, which is reported as off.
+                if let audible = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) {
+                    self.reportTrack(.selected(item.currentMediaSelection.selectedMediaOption(in: audible), kind: .audio))
+                }
+                let legible = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
+                self.reportTrack(.selected(legible.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0) },
+                                           kind: .text))
+            }
+        }
+    }
+
+    private func reportTrack(_ selection: TrackSelection) {
+        guard trackSelections.isChange(selection) else { return }
+        sendAnalytics(for: .trackChanged(selection))
     }
 
     private func processAccessLog() {

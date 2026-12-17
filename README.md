@@ -108,6 +108,14 @@ When the eventsink answers `init` with an `epasVersion` of 0.8.0 or later, the S
 
 With an older eventsink (or one that does not report `epasVersion`), `heartbeat` and `stopped` are sent exactly as before: no heartbeat payload, and `reason` only on `stopped`.
 
+### Audio and subtitle tracks (EPAS 0.9.0)
+When the eventsink answers `init` with an `epasVersion` of 0.9.0 or later, the SDK sends `audio_track_changed` and `text_track_changed`: once when the item is ready, and then each time the selection changes.
+- `enabled`: whether a track is selected. With subtitles off the payload is only `{ "enabled": false }`.
+- `language` and `label`: as AVFoundation gives them, e.g. `sv` and `Svenska`. `label` follows the device's language.
+- `text_track_changed` also has `kind` (`subtitles` or `captions`) and, for a forced subtitle track, `forced: true`.
+
+A stream that doesn't declare its audio tracks sends no `audio_track_changed`. An older eventsink gets neither event.
+
 ### Errors and warnings
 - `error` is fatal: the player item failed, or playback could not continue to the end. The SDK then sends `stopped` with reason `error` and the session is over. `category` is `AVPlayerError` and `code` is the error's `domain:code`, e.g. `NSURLErrorDomain:-1100`.
 - `warning` is an entry in the player item's error log, e.g. a missing segment or a failed variant that AVPlayer works around. The session goes on. `category` is `AVPlayerItemErrorLog` and `code` is `domain:status`, e.g. `CoreMediaErrorDomain:-12938`.
