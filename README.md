@@ -3,7 +3,7 @@
 
 This is a Swift SDK package for the Eyevinn Player Analytics Specification (EPAS).
 
-The Swift SDK uses the [Eyevinn Player Analytics Eventsink](https://app.osaas.io/dashboard/service/eyevinn-player-analytics-eventsink) to send events and it is easily added to your project through the [Swift Package Manager](https://swift.org/package-manager/).
+The Swift SDK uses the [Eyevinn Player Analytics Eventsink](https://www.liivo.ai/service/eyevinn-player-analytics-eventsink.html) to send events and it is easily added to your project through the [Swift Package Manager](https://swift.org/package-manager/).
 
 You can read more about Eyevinn Open Source Cloud [here](https://docs.osaas.io/osaas.wiki/Home.html).
 
@@ -187,7 +187,7 @@ Read our blogs and articles here:
 
 - [Developer blogs](https://dev.to/video)
 - [Medium](https://eyevinntechnology.medium.com/)
-- [OSC](https://blog.osaas.io/)
+- [OSC](https://www.liivo.ai/news.html)
 - [LinkedIn](https://www.linkedin.com/company/eyevinn/)
 
 Want to know more about Eyevinn, contact us at [info@eyevinn.se](mailto:info@eyevinn.se)!
